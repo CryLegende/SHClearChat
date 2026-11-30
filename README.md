@@ -20,6 +20,10 @@ Utilisé sur : **Opale · Lobby**.
 
 Avec **SHNetwork** (facultatif), le nettoyage général atteint les joueurs de tous les serveurs du réseau et `/clearchat <joueur>` trouve un joueur connecté sur un autre serveur. Sans SHNetwork, ou avec `reseau.actif: false`, seuls les joueurs du serveur sont atteints.
 
+## Dépendances
+
+- Optionnelles : `SHNetwork` (mode réseau)
+
 ## Commandes
 
 | Commande | Alias | Description | Permission |
@@ -49,7 +53,7 @@ plugins/SHClearChat/
 └── <a href="src/main/resources/messages.yml">messages.yml</a>
 </pre>
 
-Au premier démarrage avec `messages.yml` absent, il est créé à partir de l'ancienne section `messages:` de `config.yml` (textes déjà personnalisés conservés) ; cette section n'est plus lue ensuite.
+Au premier démarrage avec `messages.yml` absent, il est créé à partir de l'ancienne section `messages:` de `config.yml` (textes déjà personnalisés conservés) ; cette section n'est lue qu'à ce moment-là.
 
 La clé `reseau.actif` (par défaut `true`) active l'envoi vers les autres serveurs quand SHNetwork est présent. Elle se lit au démarrage.
 
