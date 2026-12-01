@@ -1,4 +1,4 @@
-# SHClearChat : nettoie le chat en envoyant 100 lignes vides.
+# SHClearChat : nettoie le chat en envoyant des lignes vides (lignes-vides).
 #
 # Commandes :
 #   /clearchat (alias /cc)    Nettoie le chat de tous les joueurs (sauf shclearchat.bypass) et l'annonce.
@@ -6,6 +6,7 @@
 #   /clearchat <joueur>       Nettoie le chat d'un joueur.
 #   /shclearchat reload       Relit config.yml et messages.yml. Si l'un des deux est invalide, rien n'est remplacé
 #                             et le message donne le fichier et l'erreur. reseau.actif demande un redémarrage.
+#                             Les options nouvelles d'une mise à jour du plugin sont ajoutées seules aux fichiers.
 #
 # Permissions (op par défaut) :
 #   shclearchat.use            /clearchat (nettoyage général)
@@ -21,3 +22,6 @@
 # atteints. Se lit au démarrage.
 reseau:
   actif: true
+
+# Nombre de lignes vides envoyées pour pousser les anciens messages hors du chat. Le chat du jeu garde 100 lignes.
+lignes-vides: 100

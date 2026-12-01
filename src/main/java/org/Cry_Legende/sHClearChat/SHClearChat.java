@@ -12,7 +12,6 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -27,17 +26,24 @@ public class SHClearChat extends JavaPlugin implements TabExecutor {
 
     /** Les autres serveurs du réseau ; null sans SHNetwork. */
     private ClearNetwork network;
+    /** Réglages de config.yml, remplacés d'un bloc au rechargement. */
+    private volatile YamlConfiguration config = new YamlConfiguration();
     /** Textes de messages.yml, remplacés d'un bloc au rechargement. */
     private volatile YamlConfiguration messages = new YamlConfiguration();
 
     @Override
     public void onEnable() {
-        saveDefaultConfig();
         try {
-            messages = loadMessages();
+            config = FichierConfig.charger(this, "config.yml");
+        } catch (IOException | InvalidConfigurationException e) {
+            getLogger().log(Level.SEVERE, "config.yml illisible, réglages du jar utilisés : " + e.getMessage());
+            config = jarFile("config.yml");
+        }
+        try {
+            messages = FichierConfig.charger(this, "messages.yml");
         } catch (IOException | InvalidConfigurationException e) {
             getLogger().log(Level.SEVERE, "messages.yml illisible, textes du jar utilisés : " + e.getMessage());
-            messages = jarMessages();
+            messages = jarFile("messages.yml");
         }
         enableNetwork();
         getCommand("clearchat").setExecutor(this);
@@ -50,82 +56,45 @@ public class SHClearChat extends JavaPlugin implements TabExecutor {
         return ChatColor.translateAlternateColorCodes('&', text != null ? text : key);
     }
 
-    // ------------------------------------------------------------------ messages.yml
+    // ------------------------------------------------------------------ fichiers
 
-    /** Textes du messages.yml du jar : valeurs par défaut des clés absentes du fichier du serveur. */
-    private YamlConfiguration jarMessages() {
+    /** Contenu d'un fichier du jar, pour démarrer quand celui du serveur est illisible. */
+    private YamlConfiguration jarFile(String name) {
         YamlConfiguration jar = new YamlConfiguration();
-        try (var in = getResource("messages.yml")) {
+        try (var in = getResource(name)) {
             if (in != null) {
                 jar.load(new InputStreamReader(in, StandardCharsets.UTF_8));
             }
         } catch (IOException | InvalidConfigurationException e) {
-            getLogger().log(Level.SEVERE, "messages.yml du jar illisible : " + e.getMessage());
+            getLogger().log(Level.SEVERE, name + " du jar illisible : " + e.getMessage());
         }
         return jar;
     }
 
     /**
-     * Lit messages.yml en mode strict. S'il n'existe pas, il est créé à partir de l'ancienne section « messages » de
-     * config.yml (textes déjà personnalisés gardés), complétée par les textes du jar. Les clés absentes du fichier
-     * prennent la valeur du jar.
+     * Relit config.yml et messages.yml, complétés par les options nouvelles du jar ; rend null si tout est relu,
+     * sinon le fichier refusé et la cause, et rien n'est remplacé.
      */
-    private YamlConfiguration loadMessages() throws IOException, InvalidConfigurationException {
-        File file = new File(getDataFolder(), "messages.yml");
-        if (!file.exists()) {
-            YamlConfiguration created = jarMessages();
-            File configFile = new File(getDataFolder(), "config.yml");
-            if (configFile.exists()) {
-                var legacy = YamlConfiguration.loadConfiguration(configFile).getConfigurationSection("messages");
-                if (legacy != null) {
-                    for (String key : legacy.getKeys(false)) {
-                        if (legacy.isString(key)) {
-                            created.set(key, legacy.getString(key));
-                        }
-                    }
-                    getLogger().info("Messages repris de config.yml dans messages.yml.");
-                }
-            }
-            getDataFolder().mkdirs();
-            created.save(file);
-        }
-        YamlConfiguration loaded = new YamlConfiguration();
-        loaded.load(file);
-        loaded.setDefaults(jarMessages());
-        return loaded;
-    }
-
-    /** Nom du fichier invalide et cause, ou null si config.yml et messages.yml se lisent. */
-    private String checkFiles() {
-        for (String name : new String[] {"config.yml", "messages.yml"}) {
-            File file = new File(getDataFolder(), name);
-            if (!file.exists()) {
-                continue;
-            }
-            try {
-                new YamlConfiguration().load(file);
-            } catch (IOException | InvalidConfigurationException e) {
-                Throwable cause = e.getCause() != null ? e.getCause() : e;
-                String text = String.valueOf(cause.getMessage()).replaceAll("\\s+", " ").trim();
-                return name + " : " + (text.length() > 200 ? text.substring(0, 200) + "..." : text);
-            }
-        }
-        return null;
-    }
-
-    /** Relit config.yml et messages.yml ; rend null si tout est relu, sinon le fichier refusé et la cause. */
     private String reloadFiles() {
-        String error = checkFiles();
-        if (error != null) {
+        YamlConfiguration newConfig;
+        YamlConfiguration newMessages;
+        String name = "config.yml";
+        try {
+            newConfig = FichierConfig.charger(this, name);
+            name = "messages.yml";
+            newMessages = FichierConfig.charger(this, name);
+        } catch (IOException | InvalidConfigurationException e) {
+            Throwable cause = e;
+            while (cause.getCause() != null) {
+                cause = cause.getCause();
+            }
+            String text = String.valueOf(cause.getMessage()).replaceAll("\\s+", " ").trim();
+            String error = name + " : " + (text.length() > 200 ? text.substring(0, 200) + "..." : text);
             getLogger().warning("Rechargement refusé, configuration précédente gardée (" + error + ").");
             return error;
         }
-        reloadConfig();
-        try {
-            messages = loadMessages();
-        } catch (IOException | InvalidConfigurationException e) {
-            return "messages.yml : " + e.getMessage();
-        }
+        config = newConfig;
+        messages = newMessages;
         return null;
     }
 
@@ -136,7 +105,7 @@ public class SHClearChat extends JavaPlugin implements TabExecutor {
      * n'est résolue qu'ici : sans lui, rien n'est chargé et le nettoyage reste local.
      */
     private void enableNetwork() {
-        if (!getConfig().getBoolean("reseau.actif", true)) return;
+        if (!config.getBoolean("reseau.actif")) return;
         if (!Bukkit.getPluginManager().isPluginEnabled("SHNetwork")) return;
         try {
             ClearNetwork net = ShNetworkClear.open();
@@ -159,20 +128,24 @@ public class SHClearChat extends JavaPlugin implements TabExecutor {
     private void clearEveryone(String by) {
         for (Player player : Bukkit.getOnlinePlayers()) {
             if (!player.hasPermission("shclearchat.bypass")) {
-                for (int i = 0; i < 100; i++) {
-                    player.sendMessage("");
-                }
+                sendBlankLines(player);
             }
         }
 
         Bukkit.broadcastMessage(getMessage("chat-cleared-broadcast").replace("%player%", by));
     }
 
+    /** Pousse le chat d'un joueur hors de l'écran avec les lignes vides de 'lignes-vides'. */
+    private void sendBlankLines(Player player) {
+        int lines = config.getInt("lignes-vides");
+        for (int i = 0; i < lines; i++) {
+            player.sendMessage("");
+        }
+    }
+
     /** Nettoie le chat d'un joueur de ce serveur et le prévient. */
     private void clearTarget(Player target, String by) {
-        for (int i = 0; i < 100; i++) {
-            target.sendMessage("");
-        }
+        sendBlankLines(target);
         target.sendMessage(getMessage("target-chat-cleared").replace("%player%", by));
     }
 
@@ -203,9 +176,7 @@ public class SHClearChat extends JavaPlugin implements TabExecutor {
                     }
 
                     Player player = (Player) sender;
-                    for (int i = 0; i < 100; i++) {
-                        player.sendMessage("");
-                    }
+                    sendBlankLines(player);
                     player.sendMessage(getMessage("self-chat-cleared"));
                     return true;
                 }
