@@ -12,6 +12,8 @@
 
 ---
 
+> **Archivé.** Ce plugin n'est plus installé : `/clearchat` (alias `/cc`) vit dans [SHChatControl](https://github.com/CryLegende/SHChatControl) depuis la version 1.5.0, avec les permissions `shchatcontrol.clearchat`, `.bypass` et `.other`.
+
 ## Présentation
 
 Nettoie le chat de tout le serveur, le sien ou celui d'un autre joueur (/clearchat).
